@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: future-postgres
+    ports:
+      - "55432:5432"
+    environment:
+      POSTGRES_DB: future_message
+      POSTGRES_USER: futureMeChangeMe
+      POSTGRES_PASSWORD: ChangeMe
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U futureMeChangeMe -d future_message"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+volumes:
+  pgdata:
