@@ -3,6 +3,7 @@ package com.yourcompany.message.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
+import com.yourcompany.message.domain.enums.MessageStatus;
 
 @Entity
 @Table(
@@ -27,6 +28,7 @@ public class ScheduledMessage {
     @Column(name = "send_at", nullable = false)
     public Instant sendAt;
 
+    @Enumerated(EnumType.STRING) // Stores "PENDING" instead of 0 in DB
     @Column(name = "status", nullable = false, length = 20)
-    public String status;
+    public enum MessageStatus;
 }
