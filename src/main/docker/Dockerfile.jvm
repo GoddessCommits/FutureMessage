@@ -80,7 +80,7 @@
 # You can find more information about the UBI base runtime images and their configuration here:
 # https://rh-openjdk.github.io/redhat-openjdk-containers/
 ###
-FROM registry.access.redhat.com/ubi9/openjdk-25:1.23
+FROM eclipse-temurin:25-jdk
 
 ENV LANGUAGE='en_US:en'
 
@@ -96,5 +96,6 @@ USER 185
 ENV JAVA_OPTS_APPEND="-Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
 ENV JAVA_APP_JAR="/deployments/quarkus-run.jar"
 
-ENTRYPOINT [ "/opt/jboss/container/java/run/run-java.sh" ]
+# Replace the Red Hat / JBoss path with the standard Java launch
+ENTRYPOINT [ "java", "-jar", "/deployments/quarkus-run.jar" ]
 
