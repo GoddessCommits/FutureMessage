@@ -1,4 +1,4 @@
-package com.yourcompany.message.domain.enums;
+package com.yourcompany.message.model.enums;
 
 public enum MessageStatus {
     PENDING,
