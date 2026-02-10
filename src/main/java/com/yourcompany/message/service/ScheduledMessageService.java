@@ -4,12 +4,12 @@ import com.yourcompany.message.model.ScheduledMessage;
 import com.yourcompany.message.model.enums.MessageStatus;
 import com.yourcompany.message.repository.ScheduledMessageRepository;
 import io.quarkus.mailer.Mail;
-import io.quarkus.mailer.Mailer;
 import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
+import java.time.Duration;
 import java.util.List;
 
 @ApplicationScoped
@@ -18,52 +18,72 @@ public class ScheduledMessageService {
     @Inject
     ScheduledMessageRepository repository;
     @Inject
-    Mailer mailer;
+    io.quarkus.mailer.reactive.ReactiveMailer mailer;
 
     //todo return ID when new message is created in database?
     @Transactional
-    public void scheduleNewMessage(final ScheduledMessage messagedto) {
-        ScheduledMessage message = SetMessageInfo(messagedto);
+    public void scheduleNewMessage(final ScheduledMessage messageDto) {
+        ScheduledMessage message = SetMessageInfo(messageDto);
         repository.CreateMessage(message);
     }
 
-    private ScheduledMessage SetMessageInfo(final ScheduledMessage messagedto) {
+    private ScheduledMessage SetMessageInfo(final ScheduledMessage messageDto) {
         ScheduledMessage message = new ScheduledMessage();
-        message.emailRecipient = messagedto.emailRecipient;
-        message.content = messagedto.content;
-        message.sendAt = messagedto.sendAt;
+        message.emailRecipient = messageDto.emailRecipient;
+        message.subject = messageDto.subject;
+        message.content = messageDto.content;
+        message.sendAt = messageDto.sendAt;
         message.status = MessageStatus.PENDING;
         return message;
     }
 
-    @Scheduled(every = "1m")
+    @Transactional
+    public List<ScheduledMessage> getAllMessages() {
+        return repository.getAllMessages();
+    }
+
+    @Scheduled(every = "120s")
     public void autoProcess() {
-        //with this it will auto try every 1minute
+        //with this it will auto try every 2 minutes
         ProcessPendingMessages();
     }
 
     //todo make private after testing
+    @Transactional // This is crucial for saving the status!
     public void ProcessPendingMessages() {
-        //todo get all messages status pending and send_at now and call the sender to send email
+        // Make sure your repo query only finds PENDING
         final List<ScheduledMessage> messagesToSend = repository.findMessagesBySendAt();
+
         int countFailedMessages = 0;
+
         for (ScheduledMessage message : messagesToSend) {
             try {
+                // Use .subscribeAsCompletionStage() or just mailer.send().await()
+                // to force the code to wait for the SMTP result.
                 mailer.send(
                         Mail.withText(message.emailRecipient, message.subject, message.content)
-                );
-                //todo add validation for send actually happened
+                ).await().atMost(Duration.ofSeconds(10));
+
                 message.status = MessageStatus.SENT;
+                System.out.println("Successfully sent to: " + message.emailRecipient);
+
             } catch (Exception e) {
+                // Now this catch block will actually run when 'Invalid credentials' happens!
                 message.status = MessageStatus.FAILED;
-                repository.persist(message);
                 countFailedMessages++;
+                System.err.println("Failed to send email: " + e.getMessage());
             }
-            //todo log the counter of failed messages
-            if (countFailedMessages > 0) {
-                System.out.println("Batch completed. Failed messages: " + countFailedMessages);
-            }
-            repository.persist(message);
+
+            // With @Transactional, you don't even need repository.persist(message)
+            // if the entity was loaded from the DB, but it doesn't hurt.
         }
+
+        if (countFailedMessages > 0) {
+            System.out.println("Batch completed. Failed messages: " + countFailedMessages);
+        }
+    }
+
+    public List<ScheduledMessage> getMessagesByStatus(final MessageStatus status) {
+        return repository.getMessagesByStatus(status);
     }
 }

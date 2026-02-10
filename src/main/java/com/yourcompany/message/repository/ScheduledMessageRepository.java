@@ -1,10 +1,11 @@
 package com.yourcompany.message.repository;
 
 import com.yourcompany.message.model.ScheduledMessage;
+import com.yourcompany.message.model.enums.MessageStatus;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @ApplicationScoped
@@ -20,15 +21,21 @@ public class ScheduledMessageRepository implements PanacheRepository<ScheduledMe
 
     public List<ScheduledMessage> findMessagesBySendAt()
     {
-        //todo test that this does work
-        //add only status pending, don't get them all
-        //it is an instant not a date and time
-        return find("sendAt", LocalDateTime.now()).list();
+        return list("sendAt <= ?1 and status = ?2", Instant.now(), MessageStatus.PENDING);
     }
 
     /*public void UpdateMessageStatus(final ScheduledMessage message)
     {
         this.getEntityManager().merge(message);
     }*/
+
+    public List<ScheduledMessage> getAllMessages()
+    {
+        return listAll();
+    }
+
+    public List<ScheduledMessage> getMessagesByStatus(final MessageStatus status) {
+        return list("status", status);
+    }
     //TODO Extend?
 }
