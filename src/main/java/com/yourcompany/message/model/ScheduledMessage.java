@@ -1,14 +1,15 @@
 package com.yourcompany.message.model;
 
+import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
-import io.quarkus.hibernate.orm.panache.PanacheEntity;
 import java.time.Instant;
 import java.util.UUID;
 import com.yourcompany.message.model.enums.MessageStatus;
 
 @Entity
-public class ScheduledMessage extends PanacheEntity{
+public class ScheduledMessage extends PanacheEntityBase {
 
+    @Id
     @GeneratedValue
     public UUID id;
 
