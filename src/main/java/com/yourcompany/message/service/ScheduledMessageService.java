@@ -3,13 +3,14 @@ package com.yourcompany.message.service;
 import com.yourcompany.message.model.ScheduledMessage;
 import com.yourcompany.message.model.enums.MessageStatus;
 import com.yourcompany.message.repository.ScheduledMessageRepository;
-import io.quarkus.mailer.Mail;
+import com.yourcompany.message.utils.EncryptionUtil;
+import com.yourcompany.message.utils.SendGridEmailService;
 import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import org.eclipse.microprofile.jwt.JsonWebToken;
 
-import java.time.Duration;
 import java.util.List;
 
 @ApplicationScoped
@@ -18,20 +19,28 @@ public class ScheduledMessageService {
     @Inject
     ScheduledMessageRepository repository;
     @Inject
-    io.quarkus.mailer.reactive.ReactiveMailer mailer;
+    SendGridEmailService emailService;
+
+    @Inject
+    EncryptionUtil encryptionUtil;
+
+    @Inject
+    JsonWebToken jwt;
 
     //todo return ID when new message is created in database?
     @Transactional
-    public void scheduleNewMessage(final ScheduledMessage messageDto) {
+    public void createNewMessage(final ScheduledMessage messageDto) {
         ScheduledMessage message = SetMessageInfo(messageDto);
         repository.CreateMessage(message);
     }
 
     private ScheduledMessage SetMessageInfo(final ScheduledMessage messageDto) {
         ScheduledMessage message = new ScheduledMessage();
-        message.emailRecipient = messageDto.emailRecipient;
+        message.userId = jwt.getSubject();
+        // encrypt recipient and content for data protection
+        message.emailRecipient = encryptionUtil.encrypt(messageDto.emailRecipient);
         message.subject = messageDto.subject;
-        message.content = messageDto.content;
+        message.content = encryptionUtil.encrypt(messageDto.content);
         message.sendAt = messageDto.sendAt;
         message.status = MessageStatus.PENDING;
         return message;
@@ -58,11 +67,12 @@ public class ScheduledMessageService {
 
         for (ScheduledMessage message : messagesToSend) {
             try {
-                // Use .subscribeAsCompletionStage() or just mailer.send().await()
-                // to force the code to wait for the SMTP result.
-                mailer.send(
-                        Mail.withText(message.emailRecipient, message.subject, message.content)
-                ).await().atMost(Duration.ofSeconds(10));
+                //I wonder if this works
+                message.emailRecipient = encryptionUtil.encrypt(message.emailRecipient);
+                message.content = encryptionUtil.decrypt(message.content);
+                //TODO remove debugging
+                System.out.println(message.emailRecipient + " unicorns " + message.content);
+                emailService.sendEmail(message);
 
                 message.status = MessageStatus.SENT;
                 System.out.println("Successfully sent to: " + message.emailRecipient);

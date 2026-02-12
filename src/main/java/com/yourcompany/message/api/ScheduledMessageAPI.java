@@ -18,13 +18,14 @@ public class ScheduledMessageAPI {
     @Inject
     ScheduledMessageService service;
 
+
     /**
      * Endpoint to schedule a new message.
      * Maps to your service.scheduleNewMessage(messageDto)
      */
     @POST
-    public Response schedule(final ScheduledMessage messageDto) {
-        service.scheduleNewMessage(messageDto);
+    public Response createMessage(final ScheduledMessage messageDto) {
+        service.createNewMessage(messageDto);
         return Response.status(Response.Status.CREATED).build();
     }
 
