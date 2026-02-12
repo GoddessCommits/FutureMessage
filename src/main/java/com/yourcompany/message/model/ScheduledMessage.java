@@ -13,7 +13,10 @@ public class ScheduledMessage extends PanacheEntityBase {
     @GeneratedValue
     public UUID id;
 
-    @Column(nullable = false, length = 60)
+    @Column(name = "user_id", nullable = false)
+    public String userId;
+
+    @Column(nullable = false, length = 69)
     public String emailRecipient;
 
     @Column(nullable = false, length = 24)
@@ -23,7 +26,6 @@ public class ScheduledMessage extends PanacheEntityBase {
     public String content;
 
     @Column(name = "send_at", nullable = false)
-    //TODO find out why instant, why not date and time
     public Instant sendAt;
 
     @Enumerated(EnumType.STRING) // Stores "PENDING", "SENT", etc. in the DB
