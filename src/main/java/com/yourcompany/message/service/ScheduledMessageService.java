@@ -9,12 +9,14 @@ import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import org.jboss.logging.Logger;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import java.util.List;
 
 @ApplicationScoped
 public class ScheduledMessageService {
+    private static final Logger LOG = Logger.getLogger(ScheduledMessageService.class);
 
     @Inject
     ScheduledMessageRepository repository;
@@ -30,11 +32,11 @@ public class ScheduledMessageService {
     //todo return ID when new message is created in database?
     @Transactional
     public void createNewMessage(final ScheduledMessage messageDto) {
-        ScheduledMessage message = SetMessageInfo(messageDto);
+        ScheduledMessage message = setMessageInfo(messageDto);
         repository.CreateMessage(message);
     }
 
-    private ScheduledMessage SetMessageInfo(final ScheduledMessage messageDto) {
+    private ScheduledMessage setMessageInfo(final ScheduledMessage messageDto) {
         ScheduledMessage message = new ScheduledMessage();
         message.userId = jwt.getSubject();
         // encrypt recipient and content for data protection
@@ -51,45 +53,43 @@ public class ScheduledMessageService {
         return repository.getAllMessages();
     }
 
-    @Scheduled(every = "120s")
+    @Scheduled(every = "{message.processing.interval:120s}")
     public void autoProcess() {
-        //with this it will auto try every 2 minutes
-        ProcessPendingMessages();
+        processPendingMessages();
     }
 
-    //todo make private after testing
-    @Transactional // This is crucial for saving the status!
-    public void ProcessPendingMessages() {
-        // Make sure your repo query only finds PENDING
+    @Transactional
+    public void processPendingMessages() {
         final List<ScheduledMessage> messagesToSend = repository.findMessagesBySendAt();
 
-        int countFailedMessages = 0;
+        if (messagesToSend.isEmpty()) {
+            LOG.debug("No pending messages ready to send.");
+            return;
+        }
+
+        int failedMessages = 0;
 
         for (ScheduledMessage message : messagesToSend) {
             try {
-                //I wonder if this works
-                message.emailRecipient = encryptionUtil.encrypt(message.emailRecipient);
-                message.content = encryptionUtil.decrypt(message.content);
-                //TODO remove debugging
-                System.out.println(message.emailRecipient + " unicorns " + message.content);
-                emailService.sendEmail(message);
+                final String recipient = encryptionUtil.decrypt(message.emailRecipient);
+                final String content = encryptionUtil.decrypt(message.content);
+
+                emailService.sendEmail(recipient, message.subject, content);
 
                 message.status = MessageStatus.SENT;
-                System.out.println("Successfully sent to: " + message.emailRecipient);
-
+                LOG.infof("Message %s sent successfully.", message.id);
             } catch (Exception e) {
-                // Now this catch block will actually run when 'Invalid credentials' happens!
                 message.status = MessageStatus.FAILED;
-                countFailedMessages++;
-                System.err.println("Failed to send email: " + e.getMessage());
+                failedMessages++;
+                LOG.errorf(e, "Failed to send message %s.", message.id);
             }
-
-            // With @Transactional, you don't even need repository.persist(message)
-            // if the entity was loaded from the DB, but it doesn't hurt.
         }
 
-        if (countFailedMessages > 0) {
-            System.out.println("Batch completed. Failed messages: " + countFailedMessages);
+        if (failedMessages > 0) {
+            LOG.warnf("Email batch completed with failures. failed=%d total=%d",
+                    failedMessages, messagesToSend.size());
+        } else {
+            LOG.infof("Email batch completed successfully. total=%d", messagesToSend.size());
         }
     }
 

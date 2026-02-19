@@ -48,7 +48,7 @@ public class ScheduledMessageAPI {
     @POST
     @Path("/process")
     public Response triggerProcessing() {
-        service.ProcessPendingMessages();
+        service.processPendingMessages();
         return Response.accepted().entity("Processing triggered").build();
     }
 }
