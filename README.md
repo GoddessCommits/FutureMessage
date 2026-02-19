@@ -76,3 +76,98 @@ Create your first JPA entity
 Easily start your REST Web Services
 
 [Related guide section...](https://quarkus.io/guides/getting-started-reactive#reactive-jax-rs-resources)
+
+## Production-like Email Testing
+
+This project sends scheduled emails through SendGrid from the scheduler in
+`/Users/roby/Desktop/future-apps/messageFutureBE/backend/src/main/java/com/yourcompany/message/service/ScheduledMessageService.java`.
+
+### 1. Prerequisites
+
+Set these environment variables in `/Users/roby/Desktop/future-apps/messageFutureBE/backend/.env`:
+
+- `SENDGRID_API_KEY`
+- `SENDGRID_SENDER_EMAIL`
+- `ENCRYPTION_KEY` (must be 16/24/32 bytes for AES)
+
+### 2. Start the stack
+
+```shell
+cd /Users/roby/Desktop/future-apps/messageFutureBE/backend
+docker compose up -d --build
+```
+
+### 3. Verify HTTPS routing
+
+```shell
+curl -vk https://localhost/messages
+```
+
+Expected result:
+- TLS handshake succeeds.
+- API responds (status code may vary based on auth and current data).
+
+### 4. Create a scheduled message
+
+Use a JWT valid for your environment:
+
+```shell
+curl -k -X POST https://localhost/messages \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <JWT>" \
+  -d '{
+    "emailRecipient":"<recipient@example.com>",
+    "subject":"Production-like test",
+    "content":"Email delivery validation",
+    "sendAt":"2026-02-19T23:59:00Z"
+  }'
+```
+
+Expected result:
+- HTTP `201 Created`
+- record persisted with `PENDING` status.
+
+### 5. Trigger delivery immediately
+
+```shell
+curl -k -X POST https://localhost/messages/process \
+  -H "Authorization: Bearer <JWT>"
+```
+
+Expected result:
+- HTTP `202 Accepted`
+- scheduled message transitions to `SENT` or `FAILED`.
+
+### 6. Validate status and logs
+
+```shell
+curl -k "https://localhost/messages?status=SENT" -H "Authorization: Bearer <JWT>"
+curl -k "https://localhost/messages?status=FAILED" -H "Authorization: Bearer <JWT>"
+docker compose logs -f backend
+```
+
+Expected result:
+- successful sends appear as `SENT`.
+- failures appear as `FAILED` and include error details in backend logs.
+
+### 7. Failure-path checks (required for production readiness)
+
+Run these one at a time and verify behavior:
+- invalid `SENDGRID_API_KEY` -> message becomes `FAILED`.
+- invalid recipient address -> message becomes `FAILED`.
+- duplicate manual processing -> already `SENT` messages are not resent.
+
+### 8. CORS check for frontend integration
+
+If frontend is a different origin, validate preflight:
+
+```shell
+curl -k -i -X OPTIONS 'https://localhost/messages' \
+  -H 'Origin: https://<frontend-host>' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type,authorization'
+```
+
+Expected result:
+- `access-control-allow-origin` includes frontend origin.
+- allowed methods/headers match frontend request.
